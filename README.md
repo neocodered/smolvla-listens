@@ -10,8 +10,8 @@
 
 In a 500-episode simulation test (10 LIBERO-Goal tasks × 10 initial states × 5 instruction conditions):
 
-1. **SmolVLA does not ignore its instruction.** Given another task's instruction, it completed the scene's original task in **0 / 100** episodes (95% CI 0–3.7%). Instead it went for the task it was told: all 10 labelled videos attempted the swapped-in task, and the simulator's own goal check says it **completed it in 76 / 100** episodes (95% CI 67–83%), about as often as those tasks succeed with their own instruction (74 / 100).
-2. **It cannot work without one.** With an empty instruction, success is **0 / 100**. The robot drifts to the stove in every scene.
+1. **SmolVLA does not ignore its instruction.** Given another task's instruction, it completed the scene's original task in **0 / 100** episodes (95% CI 0–3.7%). Instead it went for the task it was told: all 10 labelled videos attempted the swapped-in task, and the simulator's own goal check says it **completed it in 76 / 100** episodes (95% CI 67–83%), about as often as those tasks succeed with their own instruction (74 / 100). Exact one-sided 95% bounds: the told task is completed in **at least 68%** of episodes, and the scene's own task in **at most 3%**.
+2. **It cannot work without one.** With an empty instruction, success is **0 / 100** (at most 3% with 95% confidence). The robot drifts to the stove in every scene.
 3. **But it is brittle to wording.** Success falls from **74%** (original wording) to **41%** (light rewording, e.g. *put → place*) and **12%** (restructured sentence). On the same initial states, rewording turned 36 successes into failures and only 3 failures into successes (McNemar p < 10⁻⁷).
 
 In short: **SmolVLA follows its instruction, even when the scene "belongs" to another task, but mostly only when the sentence is phrased like its training data.**
@@ -50,6 +50,21 @@ The instruction is replaced by [`scripts/eval_with_instruction.py`](scripts/eval
 | paraphrase_b | 12 / 100 | 7.0–19.8% |
 | empty | 0 / 100 | 0.0–3.7% |
 | swapped | 0 / 100 | 0.0–3.7% |
+
+### How sure are we? Exact bounds
+
+The intervals above are approximate. [`scripts/bounds.py`](scripts/bounds.py) turns the same counts into exact one-sided Clopper–Pearson bounds: each bound holds with at least 95% confidence, with no normal approximation ([`bounds.csv`](results/bounds.csv)).
+
+| Condition | Observed | With 95% confidence the true rate is… | All six at once (Bonferroni) |
+|---|---|---|---|
+| original | 74 / 100 | **≥ 65.8%** | ≥ 62.1% |
+| paraphrase_a | 41 / 100 | ≤ 49.7% | ≤ 53.4% |
+| paraphrase_b | 12 / 100 | ≤ 18.7% | ≤ 21.9% |
+| empty | 0 / 100 | **≤ 3.0%** | ≤ 4.7% |
+| swapped (scene's own task) | 0 / 100 | **≤ 3.0%** | ≤ 4.7% |
+| swapped (told task completed) | 76 / 100 | **≥ 67.9%** | ≥ 64.3% |
+
+The original wording works in at least 65.8% of episodes, and heavy rewording in at most 18.7%. These hold together even after correcting for six bounds, so the wording effect is not a sampling fluke. Per-task bounds are in [`bounds_per_task.csv`](results/bounds_per_task.csv). With 10 episodes per task they are wide: 7/10 only guarantees ≥ 39%.
 
 **Paired comparison with `original`** (same task, same initial state; [`paired_vs_original.csv`](results/paired_vs_original.csv)):
 
@@ -101,6 +116,7 @@ Told another task, SmolVLA completes it about as often as it completes that task
 ## What this does and doesn't show
 
 - **Sim only, one model, one suite.** These results are for `smolvla_libero` on LIBERO-Goal in MuJoCo. They say nothing directly about real robots, other checkpoints or other suites.
+- **What the bounds cover.** They assume episodes are independent draws. The start states are LIBERO's first 10 fixed ones per task, not a random sample, so the bounds describe those 100 start states (plus the policy's sampling noise), not every possible LIBERO-Goal scene.
 - **Ten episodes per cell.** Per-task numbers have wide intervals (7/10 is anywhere from about 40% to 89%). The condition-level and paired results are much tighter.
 - **Hand-written paraphrases.** One author wrote one set of rewordings in one pass. Another set could give different numbers, so read 41% / 12% as "rewording hurts a lot", not as exact constants.
 - **Labels are by eye** on one episode per task. The simulator goal check is the quantitative version.
@@ -139,6 +155,7 @@ GOAL_MAP=instructions/swapped_goal_map.json INSTR_MAP=instructions/swapped.json 
   --seed=1000 --output_dir=outputs/E3_swapped_goalcheck > outputs/E3_swapped_goalcheck.log 2>&1
 
 python scripts/analyze.py         # -> results/*.csv and *.png
+python scripts/bounds.py          # exact bounds from the committed CSVs (stdlib only) -> results/bounds*.csv
 bash scripts/make_gif.sh left.mp4 right.mp4 assets/out.gif "left caption" "right caption"
 ```
 
@@ -148,8 +165,8 @@ For overnight runs on GNOME, wrap the command in `systemd-inhibit --what=sleep:i
 
 ```
 instructions/   the five conditions, plus swapped_goal_map.json for the goal check
-scripts/        eval_with_instruction.py, run_all.sh, analyze.py, make_gif.sh, time_train.sh
-results/        summary.csv, per_task.csv, paired_vs_original.csv, swap_labels.csv, swapped_goal.csv, plots
+scripts/        eval_with_instruction.py, run_all.sh, analyze.py, bounds.py, make_gif.sh, time_train.sh
+results/        summary.csv, per_task.csv, paired_vs_original.csv, swap_labels.csv, swapped_goal.csv, bounds*.csv, plots
 assets/         side-by-side GIFs (original vs swapped)
 ```
 
